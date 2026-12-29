@@ -261,10 +261,21 @@ if ($host.Name -eq 'ConsoleHost')
 
 # Visual Studio Developer PowerShell
 $vsInstallPath = Get-VsInstallLocation
-if ($null -ne $vsInstallPath)
+# The entries appended above are added again in every nested shell. Drop
+# duplicate and missing entries so PATH stays under cmd.exe's 8191 character
+# limit; past it VsDevCmd.bat fails with "The input line is too long" and
+# leaves LIB/INCLUDE unset.
+$seenPath = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$env:PATH = ($env:PATH -split ';' | Where-Object {
+    $_ -and $seenPath.Add($_.Replace('/', '\').TrimEnd('\')) -and (Test-Path -LiteralPath $_)
+}) -join ';'
+
+if ($null -ne $vsInstallPath -and $env:VSCMD_ARG_TGT_ARCH -ne 'x64')
 {
+    # x64 tools and libraries; the default is 32-bit x86. Nested shells
+    # inherit the result, so the check above skips them.
     Import-Module "$vsInstallPath\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
-    Enter-VsDevShell -SkipAutomaticLocation -InstallPath $vsinstallpath *> $null
+    Enter-VsDevShell -SkipAutomaticLocation -InstallPath $vsinstallpath -DevCmdArguments '-arch=x64 -host_arch=x64' *> $null
 }
 
 $PSReadLineOptions = @{
