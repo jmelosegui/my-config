@@ -63,14 +63,25 @@ if vim.fn.has("win32") == 1 then
         return vim.split(value, ";", { trimempty = true })
     end
 
+    -- Neovim hands back PATH with forward slashes while the registry uses
+    -- backslashes, so compare on a normalized key. Without this every
+    -- registry entry looks new, PATH doubles past cmd.exe's 8191 character
+    -- limit, and VsDevCmd.bat (Enter-VsDevShell) then truncates it.
+    local function path_key(p)
+        return (p:lower():gsub("/", "\\"):gsub("\\+$", ""))
+    end
+
     local seen, parts = {}, {}
     for _, p in ipairs(vim.split(vim.env.PATH or "", ";", { trimempty = true })) do
-        seen[p:lower():gsub("\\+$", "")] = true
-        parts[#parts + 1] = p
+        local k = path_key(p)
+        if not seen[k] then
+            seen[k] = true
+            parts[#parts + 1] = p
+        end
     end
     for _, hive in ipairs({ "machine", "user" }) do
         for _, p in ipairs(registry_path(hive)) do
-            local k = p:lower():gsub("\\+$", "")
+            local k = path_key(p)
             if not seen[k] then
                 seen[k] = true
                 parts[#parts + 1] = p
